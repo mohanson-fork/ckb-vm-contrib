@@ -78,14 +78,14 @@ static void blake2b_init0( blake2b_state *S )
 /* init xors IV with input parameter block */
 int blake2b_init_param( blake2b_state *S, const blake2b_param *P )
 {
-  const uint64_t *p = ( const uint64_t * )( P );
+  const uint8_t *p = (const uint8_t *)P;
   size_t i;
 
   blake2b_init0( S );
 
   /* IV XOR ParamBlock */
   for( i = 0; i < 8; ++i )
-    S->h[i] ^= p[i];
+    S->h[i] ^= load64( p + i * sizeof( uint64_t ) );
 
   S->outlen = P->digest_length;
   return 0;
@@ -178,9 +178,8 @@ static void blake2b_compress( blake2b_state *S, const uint8_t block[BLAKE2B_BLOC
   uint64_t v[16];
   size_t i;
 
-  const uint64_t *block64 = (const uint64_t *)block;
   for( i = 0; i < 16; ++i ) {
-    m[i] = block64[i];
+    m[i] = load64( block + i * sizeof( uint64_t ) );
   }
 
   for( i = 0; i < 8; ++i ) {
@@ -260,9 +259,8 @@ int blake2b_final( blake2b_state *S, void *out, size_t outlen )
   __builtin_memset( S->buf + S->buflen, 0, BLAKE2B_BLOCKBYTES - S->buflen ); /* Padding */
   blake2b_compress( S, S->buf );
 
-  uint64_t *out64 = (uint64_t *)buffer;
   for( i = 0; i < 8; ++i ) /* Output full hash to temp buffer */
-    out64[i] = S->h[i];
+    store64( buffer + i * sizeof( uint64_t ), S->h[i] );
 
   __builtin_memcpy( out, buffer, S->outlen );
   secure_zero_memory(buffer, sizeof(buffer));

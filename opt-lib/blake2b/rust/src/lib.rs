@@ -84,45 +84,41 @@ mod ffi {
     }
 }
 
-#[repr(C, align(8))]
-#[derive(Clone)]
-struct Aligned64Byte([u8; 64]);
-
 /// BLAKE2b parameter block structure.
 ///
 /// The byte layout of the internal buffer mirrors `blake2b_param` in blake2.h exactly.
 #[derive(Clone)]
 pub struct Param2b {
-    /// 8-byte-aligned packed parameter block, layout identical to C `blake2b_param`.
-    buf: Aligned64Byte,
+    /// Packed parameter block (64 bytes), layout identical to C `blake2b_param`.
+    buf: [u8; 64],
     /// Key bytes (up to 64), zeroed beyond key_length.
-    key: Aligned64Byte,
+    key: [u8; 64],
 }
 
 impl Param2b {
     /// Set digest byte length. Must be in [1, 64] for BLAKE2b.
     pub fn digest(&mut self, n: u8) {
         assert!(1 <= n && n <= 64);
-        self.buf.0[0x00] = n;
+        self.buf[0x00] = n;
     }
 
     /// Set key. Key length must be in [0, 64] for BLAKE2b.
     pub fn key(&mut self, n: &[u8]) {
         assert!(n.len() <= 64);
-        self.buf.0[0x01] = n.len() as u8;
-        self.key.0[..n.len()].copy_from_slice(n);
+        self.buf[0x01] = n.len() as u8;
+        self.key[..n.len()].copy_from_slice(n);
     }
 
     /// Set salt. An arbitrary string of up to 16 bytes.
     pub fn salt(&mut self, n: &[u8]) {
         assert!(n.len() <= 16);
-        self.buf.0[0x20..0x20 + n.len()].copy_from_slice(n);
+        self.buf[0x20..0x20 + n.len()].copy_from_slice(n);
     }
 
     /// Set personalization. An arbitrary string of up to 16 bytes.
     pub fn personal(&mut self, n: &[u8]) {
         assert!(n.len() <= 16);
-        self.buf.0[0x30..0x30 + n.len()].copy_from_slice(n);
+        self.buf[0x30..0x30 + n.len()].copy_from_slice(n);
     }
 }
 
@@ -155,9 +151,9 @@ impl Blake2b {
 /// The caller must call [`Param2b::digest`] to set the output length before
 /// passing the params to [`blake2b`].
 pub fn blake2b_params() -> Param2b {
-    let mut r = Param2b { buf: Aligned64Byte([0u8; 64]), key: Aligned64Byte([0u8; 64]) };
-    r.buf.0[0x02] = 0x01; // fanout  = 1
-    r.buf.0[0x03] = 0x01; // depth   = 1
+    let mut r = Param2b { buf: [0u8; 64], key: [0u8; 64] };
+    r.buf[0x02] = 0x01; // fanout  = 1
+    r.buf[0x03] = 0x01; // depth   = 1
     r
 }
 
@@ -173,14 +169,14 @@ pub fn blake2b(params: Param2b) -> Blake2b {
         last_node: 0,
     };
     unsafe {
-        ffi::blake2b_init_param(&mut ctx, params.buf.0.as_ptr() as *const ffi::Blake2bParam);
+        ffi::blake2b_init_param(&mut ctx, params.buf.as_ptr() as *const ffi::Blake2bParam);
     }
-    let outlen = params.buf.0[0x00] as usize;
+    let outlen = params.buf[0x00] as usize;
     let mut hasher = Blake2b { ctx, outlen };
     // If a key was set, feed it as the first padded block (matching blake2b_init_key behavior).
-    if params.buf.0[0x01] != 0 {
+    if params.buf[0x01] != 0 {
         let mut key_block = [0u8; 128];
-        key_block[..params.key.0.len()].copy_from_slice(&params.key.0);
+        key_block[..params.key.len()].copy_from_slice(&params.key);
         hasher.update(&key_block);
     }
     hasher
