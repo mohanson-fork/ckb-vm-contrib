@@ -84,7 +84,7 @@ mod ffi {
     }
 }
 
-#[repr(align(8))]
+#[repr(C, align(8))]
 #[derive(Clone)]
 struct Aligned64Byte([u8; 64]);
 
